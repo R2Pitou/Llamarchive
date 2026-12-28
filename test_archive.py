@@ -9,11 +9,31 @@ import torch
 from safetensors.torch import save_file
 
 from corpus import corpus
-from decode import Archive, Decoder, IDS
+from decode import Archive, Decoder, IDS, build_model
 from evaluate import verify
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_coordinate_reads(self):
+        torch.manual_seed(42)
+        config = dict(model="coordinate", block=8, width=32, layers=2)
+        model = build_model(config)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            save_file(model.state_dict(), root / "model.safetensors")
+            config["lengths"] = dict.fromkeys(IDS, 19)
+            (root / "archive.json").write_text(json.dumps(config))
+            archive = Archive(root, "cpu")
+            for i, name in enumerate(IDS):
+                positions = torch.arange(19)
+                logits = model(torch.full_like(positions, i), positions)
+                expected = bytes(logits.argmax(-1).tolist())
+                self.assertEqual(archive.read(name, batch=1), expected)
+                self.assertEqual(archive.read(name, 7, 12), expected[7:])
+                self.assertEqual(archive.read(name, 18, 1), expected[-1:])
+                with self.assertRaises(ValueError):
+                    archive.read(name, 18, 2)
+
     def test_verification(self):
         books = corpus("toy")
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):

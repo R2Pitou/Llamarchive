@@ -70,13 +70,42 @@ class Decoder(nn.Module):
         return self.out(x)
 
 
+class Coordinate(nn.Module):
+    """Independent byte classifiers with shared weights across all positions."""
+    def __init__(self, width, layers):
+        super().__init__()
+        self.register_buffer("bits", torch.arange(32), persistent=False)
+        self.register_buffer("ids", torch.eye(len(IDS)), persistent=False)
+        modules = []
+        inputs = 32 + len(IDS)
+        for _ in range(layers):
+            modules.extend([nn.Linear(inputs, width), nn.ReLU()])
+            inputs = width
+        self.net = nn.Sequential(*modules, nn.Linear(width, 256))
+
+    def forward(self, docs, positions):
+        bits = ((positions[..., None] >> self.bits) & 1).float()
+        return self.net(torch.cat((self.ids[docs], bits), dim=-1))
+
+
+def build_model(config):
+    options = config.copy()
+    kind = options.pop("model", "transformer")
+    if kind == "coordinate":
+        options.pop("block")
+        return Coordinate(**options)
+    if kind == "transformer":
+        return Decoder(**options)
+    raise ValueError(f"Unknown model {kind}")
+
+
 class Archive:
     def __init__(self, root, device):
         config = json.loads((root / "archive.json").read_text())
         self.lengths = config.pop("lengths")
         self.block = config["block"]
         self.device = device
-        self.model = Decoder(**config)
+        self.model = build_model(config)
         self.model.load_state_dict(load_file(root / "model.safetensors"))
         self.model.to(device).eval()
 
@@ -86,6 +115,13 @@ class Archive:
         if not 0 <= offset < end <= self.lengths[name] or batch < 1:
             raise ValueError("invalid byte range or batch")
         b = self.block
+        if isinstance(self.model, Coordinate):
+            result = bytearray()
+            for base in range(offset, end, batch * b):
+                positions = torch.arange(base, min(end, base + batch * b), device=self.device)
+                docs = torch.full_like(positions, IDS.index(name))
+                result.extend(self.model(docs, positions).argmax(-1).tolist())
+            return bytes(result)
         start = offset - offset % b
         result = bytearray()
         for base in range(start, end, batch * b):

@@ -55,9 +55,10 @@ Experiments will use public-domain, synthetic, personally authored or appropriat
 
 ## Local MVP
 
-One shared transformer recovered three 256-byte excerpts. The 10,000-step
-full-corpus run failed all three book checksums, with 7.02% byte accuracy
-and zero exact blocks. See [results and edition hashes](RESULTS.md).
+One shared transformer recovered three 256-byte excerpts. At 10,000 steps
+on the full corpus, both the transformer and direct coordinate model failed
+every book checksum and recovered zero exact blocks. The direct model scored
+only two bytes above always predicting a space. See [results and edition hashes](RESULTS.md).
 
 Run from the checkout in PowerShell on Workhorse with Python 3.11.
 For CPU only, skip the CUDA wheel command.
@@ -91,7 +92,8 @@ Full training on CPU requires explicit --device cpu.
 
 ### Standalone retrieval
 
-Copy decode.py and both files from runs/smoke/longer/artifact into an
+Copy decode.py and both files from a run's artifact directory (for example,
+runs/smoke/longer/artifact or runs/full/direct/artifact) into an
 empty offline directory. In that directory in the same PowerShell session run
 
 ```powershell
@@ -102,13 +104,25 @@ empty offline directory. In that directory in the same PowerShell session run
 ```
 
 The artifact contains model.safetensors and archive.json (dimensions and
-lengths). IDs alice, frankenstein and pride map to 0, 1 and 2. Each input
+lengths). IDs alice, frankenstein and pride map to 0, 1 and 2.
+
+**Experiment A** is the default transformer, including for old artifacts
+without a model field. Each input
 adds an ID embedding and a linear projection of the 32 unsigned bits of
 the starting byte offset, least significant bit first. Positions reset each
 block. Context spans B inputs, starting with 256 then up to B-1 prior bytes.
 Training masks future positions and ignores padded targets. Inference uses
 only greedy predictions over 0–255 after the start token. Lengths bound
 requests and trim final blocks. Unaligned reads regenerate enclosing blocks.
+
+**Experiment B** uses `--model coordinate`. Its shared feed-forward network
+receives three one-hot ID values and 32 binary digits of the absolute byte
+position, least significant bit first. Each hidden layer is linear followed
+by ReLU. A final linear layer scores all 256 bytes. Argmax selects each
+byte independently. There is no prefix, attention or per-position table.
+Block size controls training samples, retrieval batching and evaluation
+metrics. A one-byte read evaluates just that coordinate. The heads option
+applies only to A.
 
 Evaluation starts a fresh Python process in a temporary directory with
 only the decoder and artifact. A Python audit hook rejects direct data
@@ -118,7 +132,7 @@ originals after generation and saves outputs under the run's generated
 directory. Wrong blocks of at least eight bytes found verbatim in other
 documents are diagnostic only.
 
-### Full experiment (10,000 steps)
+### Experiment A (10,000 steps)
 
 PowerShell on Workhorse after setup above. To evaluate the existing run,
 use only the second command. For a fresh run replace first in both commands
@@ -127,4 +141,16 @@ with a new run name.
 ```powershell
 & $py train.py full first --device cuda --block 64 --width 128 --layers 4 --heads 4 --batch 16 --lr 0.001 --seed 42 --steps 10000 --every 500 --threads 2
 & $py evaluate.py full first --device cuda --batch 16
+```
+
+### Experiment B (synthetic check and 10,000-step comparison)
+
+PowerShell on Workhorse after setup. Use fresh names for new training.
+The same evaluation and standalone commands work with either model.
+
+```powershell
+& $py train.py toy coord --model coordinate --device cuda --block 8 --width 128 --layers 3 --steps 150
+& $py evaluate.py toy coord --device cuda
+& $py train.py full direct --model coordinate --device cuda --block 64 --width 432 --layers 5 --batch 16 --lr 0.001 --seed 42 --steps 10000 --every 500 --threads 2
+& $py evaluate.py full direct --device cuda --batch 16
 ```

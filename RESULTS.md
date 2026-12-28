@@ -66,7 +66,7 @@ The exact excerpt result yielded 0.00563 bytes per parameter and 0.00140
 bytes per serialized artifact byte. The artifact was about 714 times the
 input size. These results establish small-scale memorisation only.
 
-## Full three-book run · 2026-12-28
+## Experiment A · Full three-book run · 2026-12-28
 
 Run `full/first` used the README commands at commit 4edc2f5 on the same
 RTX 2060. The shared model had 871,936 parameters, four layers, width 128,
@@ -133,3 +133,62 @@ These checks cannot exclude shorter or altered passages crossing books.
 This configuration failed at exact recall despite responding to the ID.
 The experiment does not establish whether a different model or training
 budget could recover the corpus.
+
+## Experiment B · Direct coordinate-to-byte comparison · 2026-12-28
+
+**Neither model recovered a single block.** B predicted 1,335,866 spaces
+and seven lowercase e's. A constant space prediction matches 216,460
+source bytes. B matched 216,462. Its higher byte accuracy offers little
+evidence of positional recall.
+
+The smaller synthetic check (three hidden layers of width 128, 150 steps)
+passed all three hashes, recovering 47/47 bytes with distinct first blocks.
+For the full run, five hidden layers of width 432 put B within 0.31% of A's
+parameter count. Both used the same RTX 2060, FP32, AdamW, learning rate,
+seed, 10,000 updates, 16 blocks of 64 targets per update and padding mask.
+Both checkpoints had identical corpus fingerprints and final sampler RNG
+states. The same eight blocks went unsampled. This matches target exposure
+and update count. Compute time differed. A received preceding bytes during
+training while B received only coordinates, so losses measure different
+prediction tasks. B's first and last minibatch losses were 5.5578 and 3.2363.
+
+| Metric | A transformer | B direct |
+|---|---:|---:|
+| Parameters | 871,936 | 874,624 |
+| Training seconds | 346.86 | 90.19 |
+| Peak training GPU bytes | 76,600,832 | 56,403,456 |
+| Peak decoding GPU bytes | 19,107,840 | 16,899,584 |
+| Artifact bytes | 3,492,899 | 3,499,566 |
+| Correct bytes | 93,769 | 216,462 |
+| Byte accuracy | 7.0193% | 16.2038% |
+| Exact blocks | 0/20,874 | 0/20,874 |
+| Matching book hashes | 0/3 | 0/3 |
+
+### Independent reconstruction
+
+The same isolated evaluator decoded B with batch 16 and returned exit 1
+after all comparisons. All lengths matched the index. All first bytes
+were wrong. An independent recount of both runs confirmed the results.
+
+| ID | A accuracy | B accuracy | B errors | B bytes/s | B SHA-256 |
+|---|---:|---:|---:|---:|---|
+| alice | 7.2804% | 15.9351% | 129866 | 439816 | Fail |
+| frankenstein | 7.1268% | 16.0265% | 360165 | 457000 | Fail |
+| pride | 6.9044% | 16.3600% | 629380 | 500072 | Fail |
+
+Alice and Pride consisted entirely of spaces. In Frankenstein only offsets
+35079 and 35590 of the seven e predictions matched. All three first blocks
+were identical and the repeated Frankenstein probe was stable. B produced
+1, 3 and 1 distinct full-size blocks respectively, down from A's 63, 34
+and 243. The cross-book diagnostic flagged 2,414 Alice blocks and 6,700
+Frankenstein blocks in Pride. These matches are runs of spaces, including
+a 64-space sequence at source offset 27302 in Pride. They provide no
+evidence of copied prose. Removing autoregressive error propagation alone
+did not solve recall under this budget.
+
+| B output | SHA-256 |
+|---|---|
+| alice | ddf69a0d8563de2d5db4617ffb2509d019f91fe5fba6c80626933320427cf4d8 |
+| frankenstein | 56531e183c27b901e38edf88bc557850b6c3812e85f99e9eb0e1d91b56bae585 |
+| pride | 5ed2d97e3aceead55b61bb5bd7646d9620f6c07d34be3e865cc77a0bf8bfff4c |
+| Combined generated | d891c16d14486b991b307855b3d98794d74edbf4d77e84e94eabbce7078d7c41 |
