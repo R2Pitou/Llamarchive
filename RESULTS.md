@@ -192,3 +192,85 @@ did not solve recall under this budget.
 | frankenstein | 56531e183c27b901e38edf88bc557850b6c3812e85f99e9eb0e1d91b56bae585 |
 | pride | 5ed2d97e3aceead55b61bb5bd7646d9620f6c07d34be3e865cc77a0bf8bfff4c |
 | Combined generated | d891c16d14486b991b307855b3d98794d74edbf4d77e84e94eabbce7078d7c41 |
+
+## Experiment C · Complete coverage and convergence · 2026-12-28
+
+Each trial used a fresh copy of B's 874,624-parameter coordinate network
+(five hidden layers of width 432), seed 42, AdamW at 0.001 and the same
+RTX 2060. Each book starts at its smoke-test anchor. Sizes count raw
+bytes per book. Larger excerpts extend smaller ones and positions start
+at zero. There is no transfer between trials.
+
+Unlike B's block sampling with replacement, each epoch randomly permutes
+all three books' individual byte addresses once, batching up to 1,024
+positions per update. Even the final partial batch is trained. Epochs
+therefore equal exposures per byte. Equal update ceilings give larger
+corpora fewer passes. C also changes batch composition relative to B,
+so this comparison cannot separate those effects.
+
+Every max(1, floor(100 / updates per epoch)) epochs and at the last full
+epoch, the trainer checks every coordinate. It stops at the first observed
+zero-error check or the last complete epoch within budget. These are
+observed checkpoints, not minimum steps to convergence. The isolated
+decoder then reconstructs all three excerpts from the exported weights
+and index for independent byte and SHA-256 verification. Times include
+training and in-loop checks, excluding export and isolated decoding.
+
+### 3,000-update ceiling
+
+| Bytes per book | Epochs | Updates | Alice errors | Frankenstein errors | Pride errors | Accuracy | SHA passes | Seconds |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 256 | 700 | 700 | 0 | 0 | 0 | 100% | 3/3 | 6.93 |
+| 512 | 350 | 700 | 0 | 0 | 0 | 100% | 3/3 | 6.64 |
+| 1024 | 363 | 1089 | 0 | 0 | 0 | 100% | 3/3 | 9.20 |
+| 2048 | 304 | 1824 | 0 | 0 | 0 | 100% | 3/3 | 14.47 |
+| 4096 | 224 | 2688 | 0 | 0 | 0 | 100% | 3/3 | 22.20 |
+| 4608 | 214 | 2996 | 0 | 7 | 2 | 99.9349% | 1/3 | 30.09 |
+| 5120 | 200 | 3000 | 375 | 659 | 319 | 91.1914% | 0/3 | 26.68 |
+| 6144 | 166 | 2988 | 494 | 477 | 327 | 92.9579% | 0/3 | 30.19 |
+| 7168 | 142 | 2982 | 2939 | 3175 | 2673 | 59.1378% | 0/3 | 27.45 |
+| 8192 | 125 | 3000 | 1608 | 1934 | 1295 | 80.3182% | 0/3 | 24.35 |
+
+The largest tested pass was 4,096 bytes per book. At 4,608 only Alice
+passed. At 7,168 the model made 3,013 errors at its best recorded check
+and 8,787 at the end. The table reports exported results even when earlier
+checks were better.
+
+### 10,000-update ceiling
+
+| Bytes per book | Epochs | Updates | Alice errors | Frankenstein errors | Pride errors | Accuracy | SHA passes | Seconds |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 4608 | 245 | 3430 | 0 | 0 | 0 | 100% | 3/3 | 33.11 |
+| 5120 | 306 | 4590 | 0 | 0 | 0 | 100% | 3/3 | 42.84 |
+| 8192 | 248 | 5952 | 0 | 0 | 0 | 100% | 3/3 | 55.23 |
+| 12288 | 277 | 9972 | 2103 | 2870 | 2067 | 80.9028% | 0/3 | 115.41 |
+| 16384 | 208 | 9984 | 1 | 4 | 2 | 99.9858% | 0/3 | 95.24 |
+
+The largest tested exact result was **8,192 bytes per book**. The three
+excerpts totaled 24,576 bytes against a 3,499,560-byte artifact, about
+142 times the input size. The first larger size tested failed at 12,288.
+All 15 exported trials were independently recounted against the pinned
+bytes and their per-book hashes. Repeating standalone evaluation at 4,096
+also passed.
+
+At 12,288, the best training check had 16 errors after 6,912 updates.
+By 7,056 there were 32,785. The final export had 7,040. Intermediate
+checks record counts only, so only the final export received independent
+hash verification. This instability and the successful longer runs at
+4,608, 5,120 and 8,192 show why a single failed run cannot establish
+a capacity limit. These ranges apply to one seed, these excerpts and
+the stated budgets. Experiment C did not retrain the complete books.
+
+At 16,384 bytes per book, 761 of 768 blocks matched. The last 16 updates
+could not cover a 48-update epoch. All seven differences are listed below
+as zero-based byte offsets relative to the excerpt with decimal byte values.
+
+| ID | Offset | Expected | Generated |
+|---|---:|---:|---:|
+| alice | 14691 | 226 | 128 |
+| frankenstein | 12591 | 101 | 114 |
+| frankenstein | 12989 | 110 | 105 |
+| frankenstein | 14285 | 101 | 116 |
+| frankenstein | 15419 | 10 | 13 |
+| pride | 9715 | 10 | 13 |
+| pride | 11006 | 115 | 97 |

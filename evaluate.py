@@ -63,7 +63,7 @@ def verify(books, output, block):
     return passed == len(books)
 
 
-def isolated(run, args):
+def isolated(run, args, references=None):
     artifact = run / "artifact"
     output = run / "generated"
     with tempfile.TemporaryDirectory() as folder:
@@ -78,7 +78,8 @@ def isolated(run, args):
         output.mkdir(exist_ok=True)
         for path in (root / "out").glob("*.bin"):
             shutil.copy(path, output)
-        return verify(corpus(args.mode), root / "out", json.loads((root / "archive.json").read_text())["block"])
+        books = corpus(args.mode) if references is None else references
+        return verify(books, root / "out", json.loads((root / "archive.json").read_text())["block"])
 
 
 if __name__ == "__main__":

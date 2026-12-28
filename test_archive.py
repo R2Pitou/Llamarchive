@@ -8,12 +8,31 @@ from pathlib import Path
 import torch
 from safetensors.torch import save_file
 
-from corpus import corpus
+from corpus import BOOKS, corpus
 from decode import Archive, Decoder, IDS, build_model
 from evaluate import verify
+from sweep import BATCH, epoch_batches, excerpts
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_complete_epochs(self):
+        rng = torch.Generator().manual_seed(42)
+        for count in (3, BATCH, BATCH * 3 + 7):
+            for _ in range(2):
+                batches = epoch_batches(count, rng, "cpu")
+                self.assertEqual(sorted(torch.cat(batches).tolist()), list(range(count)))
+
+    def test_nested_excerpts(self):
+        books = {name: b"skip" + anchor + b"x" * 512
+                 for name, (_, _, anchor) in BOOKS.items()}
+        small = excerpts(books, 256)
+        large = excerpts(books, 512)
+        for key in IDS:
+            self.assertEqual(small[key], large[key][:256])
+            self.assertTrue(small[key].startswith(BOOKS[key][2]))
+        with self.assertRaises(ValueError):
+            excerpts(books, 1024)
+
     def test_coordinate_reads(self):
         torch.manual_seed(42)
         config = dict(model="coordinate", block=8, width=32, layers=2)
