@@ -53,8 +53,76 @@ A reconstructed document that fails its checksum is considered corrupted, regard
 
 Experiments will use public-domain, synthetic, personally authored or appropriately licensed material.
 
-## Status
+## Local MVP
 
-Concept and experimental research. No working archival model currently exists.
+One shared transformer recovered three 256-byte excerpts. Whole-book
+reconstruction remains untested. See [results and edition hashes](RESULTS.md).
 
-The objective is not to establish that the hypothesis is correct, but to establish whether it is.
+Run from the checkout in PowerShell on Workhorse with Python 3.11.
+For CPU only, skip the CUDA wheel command.
+
+```powershell
+python -m venv .venv
+$py = (Resolve-Path .\.venv\Scripts\python.exe).Path
+& $py -m pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+& $py -m pip install -r requirements.txt
+& $py corpus.py
+& $py -m unittest -v
+& $py train.py toy check --block 8 --steps 100
+& $py train.py toy check --block 8 --steps 150 --resume
+& $py evaluate.py toy check
+& $py train.py smoke check --steps 100
+& $py evaluate.py smoke check
+& $py train.py smoke longer --steps 500
+& $py evaluate.py smoke longer
+& $py evaluate.py full
+```
+
+Evaluation returns 1 on corruption, expected for the 100-step excerpt run.
+Without a run name it measures only baselines. Use fresh run names. Resume
+with identical options and a higher total step limit. Each save replaces
+the latest training state (AdamW, model, sampling RNG, step, elapsed time,
+settings and fingerprints) and exports the inference pair. Defaults are
+2 layers, width 64, 4 heads, 16-byte blocks, batch 16 sampled uniformly
+with replacement, learning rate 0.003, seed 42, 200 steps, save every 100
+steps and two CPU threads. See --help for overrides. Auto prefers CUDA.
+Full training on CPU requires explicit --device cpu.
+
+### Standalone retrieval
+
+Copy decode.py and both files from runs/smoke/longer/artifact into an
+empty offline directory. In that directory in the same PowerShell session run
+
+```powershell
+& $py -I decode.py . frankenstein block.bin --offset 16 --length 16
+& $py -I decode.py . alice alice.bin
+& $py -I decode.py . pride pride.bin
+& $py -I decode.py . all generated
+```
+
+The artifact contains model.safetensors and archive.json (dimensions and
+lengths). IDs alice, frankenstein and pride map to 0, 1 and 2. Each input
+adds an ID embedding and a linear projection of the 32 unsigned bits of
+the starting byte offset, least significant bit first. Positions reset each
+block. Context spans B inputs, starting with 256 then up to B-1 prior bytes.
+Training masks future positions and ignores padded targets. Inference uses
+only greedy predictions over 0–255 after the start token. Lengths bound
+requests and trim final blocks. Unaligned reads regenerate enclosing blocks.
+
+Evaluation starts a fresh Python process in a temporary directory with
+only the decoder and artifact. A Python audit hook rejects direct data
+file opens and network connections during this test. This checks accidental
+dependencies without providing OS-level isolation. The parent reads the
+originals after generation and saves outputs under the run's generated
+directory. Wrong blocks of at least eight bytes found verbatim in other
+documents are diagnostic only.
+
+### Full experiment (prepared, unrun)
+
+PowerShell on Workhorse after setup above. These are starting settings for
+the 6 GiB GPU. The step limit makes no assumption about convergence.
+
+```powershell
+& $py train.py full first --device cuda --block 64 --width 128 --layers 4 --heads 4 --batch 16 --lr 0.001 --seed 42 --steps 10000 --every 500 --threads 2
+& $py evaluate.py full first --device cuda --batch 16
+```
