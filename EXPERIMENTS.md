@@ -8,7 +8,7 @@ The question is whether neural network weights can function as a self-contained,
 
 ## Local-first approach
 
-Start with a tiny network trained from scratch on commodity hardware. Avoid downloading or fine-tuning a multi-billion-parameter model until a smaller experiment establishes whether the archival objective is achievable.
+Start with a tiny network trained from scratch on commodity hardware, preferring CUDA acceleration where available. Retain CPU as an explicit fallback for development and smoke tests. Avoid downloading or fine-tuning a multi-billion-parameter model until a smaller experiment establishes whether the archival objective is achievable.
 
 Unlike conventional language modelling, intentional overfitting of the archival corpus is desirable. The objective is exact reconstruction, not plausible continuation or generalisation to unseen documents.
 
@@ -118,7 +118,7 @@ For NVIDIA GPUs:
 nvidia-smi
 ```
 
-Select the appropriate CPU or accelerator build from [PyTorch's installation guide](https://pytorch.org/get-started/locally/). Start with a deliberately small CPU-compatible experiment; increase model size only when measurements justify the additional compute and memory.
+Select the appropriate CUDA-enabled build from [PyTorch's installation guide](https://pytorch.org/get-started/locally/) when supported by the installed GPU and drivers. Prefer CUDA for training, evaluation and inference, report the selected device and available VRAM, and keep a CPU fallback for smoke tests. Do not silently fall back to CPU for full-corpus training. Start with a deliberately small experiment; increase model size only when measurements justify the additional compute and memory.
 
 ## Research boundary
 
