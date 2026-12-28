@@ -274,3 +274,50 @@ as zero-based byte offsets relative to the excerpt with decimal byte values.
 | frankenstein | 15419 | 10 | 13 |
 | pride | 9715 | 10 | 13 |
 | pride | 11006 | 115 | 97 |
+
+## Experiment D · Learning-rate decay and checkpoint selection · 2026-12-29
+
+The two sizes that failed C's longer sweep were rerun on the RTX 2060
+with seeds 42, 43 and 44. Each trial started from scratch with the same
+874,624 parameters, same nested excerpts, same 1,024-position batches and
+complete shuffled epochs. The seed controls initialization and order.
+The 10,000-update ceiling allows 277 epochs of 36 updates at 12,288 bytes
+per book, or 208 epochs of 48 updates at 16,384. No full books were trained.
+
+AdamW used 0.001 through 60% of the planned epoch range, then cosine decay
+to 0.00005. Progress is (epoch − 1) / (planned epochs − 1). Every second
+epoch and at the final epoch, the model predicted every coordinate.
+The fewest total errors determined the saved checkpoint. A zero-error
+check triggered isolated decoding and an early stop only on three matching
+hashes. The 256-byte smoke trial passed at step 700 before decay started.
+
+| Bytes per book | Seed | Epochs run | Updates run | Alice errors | Frankenstein errors | Pride errors | SHA passes | Seconds |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 12288 | 42 | 232 | 8352 | 0 | 0 | 0 | 3/3 | 83.27 |
+| 12288 | 43 | 192 | 6912 | 0 | 0 | 0 | 3/3 | 67.01 |
+| 12288 | 44 | 277 | 9972 | 0 | 1 | 0 | 2/3 | 89.94 |
+| 16384 | 42 | 208 | 9984 | 3 | 19 | 8 | 0/3 | 96.33 |
+| 16384 | 43 | 208 | 9984 | 2 | 5 | 6 | 0/3 | 83.94 |
+| 16384 | 44 | 172 | 8256 | 0 | 0 | 0 | 3/3 | 71.78 |
+
+**Three of six trials recovered all three excerpts.** Seed 44 missed
+Frankenstein byte 7934 (zero-based) at the smaller size, then recovered
+all 49,152 bytes at the larger size in a fresh run. The larger output's
+combined SHA-256 matched
+`a9cdf76a55b9ae01e49e3f0f773a172f272f1da3b574bace888415bd1bb49f81`.
+The 3,499,563-byte inference artifact was about 71 times the input size.
+
+Times include checkpoint writes and in-loop checks, excluding isolated
+verification. Errors and hashes refer to the selected export. The smaller
+seed 44 trial first reached one error at step 8352 and kept that checkpoint.
+Other trials selected their final check. All six exports were independently
+recounted against the pinned bytes. Their weights matched best.pt, and
+replaying complete permutations through each selected epoch reproduced
+the saved sampler state. Each trial produced three distinct first blocks
+and stable repeated Frankenstein retrieval.
+
+Only seed 42 has a matched constant-rate C comparison. At 12,288 bytes
+per book, C's best observed check missed 16 bytes and D reached zero.
+At 16,384, C missed seven and D missed 30. Decay did not consistently
+improve recall. These three seeds demonstrate variation in convergence.
+They do not establish a capacity ceiling or a full-book success rate.

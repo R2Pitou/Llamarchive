@@ -4,17 +4,43 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import torch
-from safetensors.torch import save_file
+from safetensors.torch import load_file, save_file
 
 from corpus import BOOKS, corpus
 from decode import Archive, Decoder, IDS, build_model
 from evaluate import verify
-from sweep import BATCH, epoch_batches, excerpts
+from sweep import BATCH, decay_lr, epoch_batches, excerpts, trial
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_decay(self):
+        rates = [decay_lr(i, 101) for i in range(1, 102)]
+        self.assertEqual(rates[:61], [0.001] * 61)
+        self.assertTrue(all(a > b for a, b in zip(rates[60:], rates[61:])))
+        self.assertAlmostEqual(rates[-1], 0.00005)
+
+    def test_best_survives_regression(self):
+        torch.set_num_threads(1)
+        config = dict(model="coordinate", width=8, layers=1, block=64)
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            args = SimpleNamespace(root=Path(folder), seed=42, steps=288,
+                                   device="cpu", decay=True, verify=False)
+            books = dict.fromkeys(IDS, b"x" * 1024)
+            with patch("sweep.CONFIG", config), patch("sweep.BATCH", 32), \
+                    patch("sweep.errors", side_effect=[[3, 2, 1], [1, 1, 1], [0, 0, 5]]), \
+                    patch("sweep.isolated", return_value=False):
+                self.assertFalse(trial(args, books, 1024))
+            run = args.root / "1024-288-42"
+            saved = torch.load(run / "best.pt", weights_only=True)
+            self.assertEqual(saved["check"]["epoch"], 2)
+            weights = load_file(run / "artifact/model.safetensors")
+            for key, tensor in saved["model"].items():
+                self.assertTrue(torch.equal(weights[key], tensor))
+
     def test_complete_epochs(self):
         rng = torch.Generator().manual_seed(42)
         for count in (3, BATCH, BATCH * 3 + 7):

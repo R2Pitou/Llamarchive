@@ -60,8 +60,9 @@ on the full corpus, both the transformer and direct coordinate model failed
 every book checksum and recovered zero exact blocks. The direct model scored
 only two bytes above always predicting a space. With complete shuffled
 epochs on smaller corpora, the same direct architecture recovered 8,192
-bytes per book exactly. At 12,288 and 16,384 bytes per book it failed
-within the 10,000-update ceiling. See [results and edition hashes](RESULTS.md).
+bytes per book exactly in C. With decay in D, two of three seeds recovered
+12,288 bytes per book and one recovered 16,384 bytes per book within
+10,000 updates. See [results and edition hashes](RESULTS.md).
 
 Run from the checkout in PowerShell on Workhorse with Python 3.11.
 For CPU only, skip the CUDA wheel command.
@@ -182,3 +183,31 @@ new sweep without overwriting results. Supply the same step limit and seed
 with `--verify` to recheck an existing trial. A completed training sweep
 records failed reconstructions as results. Verification alone exits 1
 if any requested trial fails. CUDA is required for this sweep.
+
+### Experiment D (learning-rate decay and best checkpoints)
+
+PowerShell on Workhorse after setup. This uses C's complete epochs and
+unchanged network. Each seed controls both initialization and shuffling.
+
+```powershell
+& $py sweep.py 256 --decay --steps 1500
+foreach ($seed in 42,43,44) {
+    & $py sweep.py 12288 16384 --decay --steps 10000 --seed $seed
+    if ($LASTEXITCODE) { break }
+}
+& $py sweep.py 12288 16384 --decay --steps 10000 --seed 42 --verify
+```
+
+AdamW starts at 0.001. After 60% of the planned epoch range, a cosine
+schedule lowers the rate to 0.00005 at the final epoch. At every check,
+the lowest total number of wrong bytes across the three excerpts wins.
+Each improvement replaces `best.pt` in `runs/d/<size>-<step limit>-<seed>`
+and refreshes the standalone artifact. The training checkpoint includes
+optimizer state, sampler state and fingerprints. Keep it outside inference.
+Only the artifact directory is needed by decode.py.
+
+Training stops early when the isolated decoder confirms all three hashes.
+Otherwise it finishes the last complete epoch and verifies the best export.
+Check `best` and `exact` in result.json for the selected check and verdict.
+Use a fresh `--root` for reruns. To verify a saved run, use its original
+root and pass `--verify` with the same seed and budget.
