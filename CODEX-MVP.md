@@ -2,7 +2,7 @@
 
 ## Objective
 
-Build a small, CPU-first experiment to answer the question: can a single byte-level language model trained on Alice's Adventures in Wonderland, Frankenstein and Pride and Prejudice reproduce each book independently and exactly from its weights without confusing their contents?
+Build a small, GPU-first (CUDA-preferred) experiment to answer the question: can a single byte-level language model trained on Alice's Adventures in Wonderland, Frankenstein and Pride and Prejudice reproduce each book independently and exactly from its weights without confusing their contents?
 
 This milestone is the experimental training and evaluation ground, not a claim that the architecture has sufficient capacity or will achieve exact reconstruction. An honest failed result is acceptable; a falsely reported successful result is not.
 
@@ -10,7 +10,7 @@ Read README.md, EXPERIMENTS.md and RESEARCH-NOTES.md before implementation.
 
 ## Scope and corpus
 
-- Python and PyTorch, CPU supported, optional CUDA if available.
+- Python and PyTorch. Prefer CUDA for training, evaluation and inference when available; retain CPU as an explicit fallback for development and smoke tests. Detect and report the selected device and available VRAM. Do not silently move full-corpus training to the CPU when CUDA is unavailable.
 - Obtain the three public-domain books identified in EXPERIMENTS.md, using specified Project Gutenberg plain-text editions or user-supplied local copies of those editions. Document sources, edition identifiers, reuse terms, lengths and checksums.
 - Make corpus preparation reproducible. Explicitly document whether any source headers, footers, encoding or line endings are transformed. Preserve and hash the exact byte sequences used for training.
 - Use raw byte tokens (0-255) plus explicitly specified control tokens if needed. Do not rely on a pretrained tokenizer or model.
@@ -30,11 +30,11 @@ Provide documented commands to:
 
 1. Prepare and fingerprint the corpus.
 2. Train a tiny smoke configuration using excerpts of all three books.
-3. Train and checkpoint a configurable full three-book model on CPU or optionally CUDA.
+3. Train and checkpoint a configurable full three-book model on CUDA by default when available, or CPU only when explicitly selected.
 4. Retrieve an addressed block or reconstruct an entire requested book using the saved inference artifact in an isolated inference path.
 5. Evaluate each book separately against the original corpus, and report corpus-wide results and baseline sizes.
 
-Use configurable model dimensions, context/block sizes, batch size, learning rate, seed, maximum steps or epochs, and CPU thread limits. Log training progress, support checkpoint/resume, and avoid consuming all available machine resources by default. Save inference weights with SafeTensors plus a minimal documented configuration and document index containing identifiers and lengths, not the original text. Keep the original hashes and corpus on the evaluator side; a hash or document length must not be used to reconstruct bytes.
+Use configurable model dimensions, context/block sizes, batch size, learning rate, seed, maximum steps or epochs, device selection and CPU thread limits. Size default batches conservatively for available VRAM and report CUDA memory use where available. Log training progress, support checkpoint/resume, and avoid consuming all available machine resources by default. Save inference weights with SafeTensors plus a minimal documented configuration and document index containing identifiers and lengths, not the original text. Keep the original hashes and corpus on the evaluator side; a hash or document length must not be used to reconstruct bytes.
 
 ## Critical three-book test
 
@@ -50,10 +50,10 @@ Train one shared model on Alice, Frankenstein and Pride and Prejudice. For each 
 
 ## Validation and deliverables
 
-- Use a deterministic CPU smoke test with three distinct synthetic or public-domain excerpts and a fixed seed, verifying addressing, reconstruction plumbing and evaluation reporting. Do not require neural convergence to pass infrastructure tests.
+- Use a fixed-seed, bounded CUDA-preferred smoke test (CPU fallback if unavailable) with three distinct synthetic or public-domain excerpts and a fixed seed, verifying addressing, reconstruction plumbing and evaluation reporting. Do not require neural convergence to pass infrastructure tests.
 - Add a small overfit sanity test on a deliberately tiny synthetic corpus with clearly distinct IDs. Report it separately from the real-book results.
 - Test that retrieval still runs when source data is unavailable; ensure an intentional error fails verification.
 - Report model parameter count, actual serialized inference artifact bytes, raw/ZIP/Zstandard corpus bytes where supported, per-book exactness, training elapsed time and reconstruction speed. Record environment and seed.
 - Prepare the full three-book dataset if network/environment permits and provide runnable commands for the full experiment. A bounded smoke run is required; do not launch an unbounded full training job without explicit approval. Report actual results, not hypothetical performance.
-- Update README with minimal installation/run instructions and commit changes. No UI, chat, semantic search, pretrained models, APIs, elaborate persistence system, GPU-first optimization or quantisation work in this milestone.
+- Update README with minimal installation/run instructions and commit changes. No UI, chat, semantic search, pretrained models, APIs, elaborate persistence system, premature custom GPU kernels or accelerator-specific optimization or quantisation work in this milestone.
 - Keep public-domain-only corpus safeguards. Do not add copyrighted books or distribute training artifacts.
