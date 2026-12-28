@@ -55,8 +55,9 @@ Experiments will use public-domain, synthetic, personally authored or appropriat
 
 ## Local MVP
 
-One shared transformer recovered three 256-byte excerpts. Whole-book
-reconstruction remains untested. See [results and edition hashes](RESULTS.md).
+One shared transformer recovered three 256-byte excerpts. The 10,000-step
+full-corpus run failed all three book checksums, with 7.02% byte accuracy
+and zero exact blocks. See [results and edition hashes](RESULTS.md).
 
 Run from the checkout in PowerShell on Workhorse with Python 3.11.
 For CPU only, skip the CUDA wheel command.
@@ -117,10 +118,11 @@ originals after generation and saves outputs under the run's generated
 directory. Wrong blocks of at least eight bytes found verbatim in other
 documents are diagnostic only.
 
-### Full experiment (prepared, unrun)
+### Full experiment (10,000 steps)
 
-PowerShell on Workhorse after setup above. These are starting settings for
-the 6 GiB GPU. The step limit makes no assumption about convergence.
+PowerShell on Workhorse after setup above. To evaluate the existing run,
+use only the second command. For a fresh run replace first in both commands
+with a new run name.
 
 ```powershell
 & $py train.py full first --device cuda --block 64 --width 128 --layers 4 --heads 4 --batch 16 --lr 0.001 --seed 42 --steps 10000 --every 500 --threads 2
